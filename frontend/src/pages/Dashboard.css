@@ -1,0 +1,148 @@
+.dashboard .stats-grid {
+  margin-bottom: 4px;
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transition: var(--transition);
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-primary);
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+
+.stat-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.stat-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 16px;
+  color: var(--text-primary);
+}
+
+.pipeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pipeline-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.pipeline-item:hover {
+  background: var(--border-color);
+}
+
+.pipeline-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pipeline-name {
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.pipeline-date {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.quick-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.action-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  text-align: left;
+  transition: var(--transition);
+  width: 100%;
+}
+
+.action-btn:hover {
+  background: var(--border-color);
+  transform: translateX(4px);
+}
+
+.action-btn > svg {
+  font-size: 1.3rem;
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.action-btn div {
+  display: flex;
+  flex-direction: column;
+}
+
+.action-btn strong {
+  font-size: 0.9rem;
+}
+
+.action-btn span {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.integrations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.integration-badge {
+  padding: 8px 16px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}

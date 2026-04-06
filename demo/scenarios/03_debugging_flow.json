@@ -1,0 +1,57 @@
+{
+  "scenario": "Auto-Debug Failing Pipeline",
+  "description": "Demo: Pipeline failure scenarios with error messages for the auto-debugger to analyze",
+  "failure_scenarios": [
+    {
+      "name": "Database Connection Timeout",
+      "pipeline_name": "CustomerDataIngestion",
+      "error_message": "Connection Timeout Expired. The timeout period elapsed while attempting to consume the pre-login handshake acknowledgement. This could be because the pre-login handshake failed or the server was unable to respond back in time. The duration spent while attempting to connect to this server was [Pre-Login] initialization=25015; handshake=3012;",
+      "failing_activity": "CopyFromSQL",
+      "expected_debug_output": {
+        "error_category": "timeout",
+        "confidence": "high",
+        "root_cause": "Connection timeout during database handshake",
+        "fix_steps": [
+          "Increase connection timeout in linked service",
+          "Check network connectivity to SQL Server",
+          "Verify firewall rules allow traffic",
+          "Check if SQL Server is under heavy load"
+        ]
+      }
+    },
+    {
+      "name": "Authentication Failure",
+      "pipeline_name": "SalesAnalytics",
+      "error_message": "Login failed for user 'adf_service_account'. Reason: Password did not match that for the login provided. [CLIENT: 10.0.0.5]",
+      "failing_activity": "ExecuteStoredProc",
+      "expected_debug_output": {
+        "error_category": "authentication",
+        "confidence": "high",
+        "root_cause": "Invalid credentials for service account",
+        "fix_steps": [
+          "Verify credentials in Azure Key Vault",
+          "Check if password was recently rotated",
+          "Validate linked service configuration",
+          "Test connection in ADF UI"
+        ]
+      }
+    },
+    {
+      "name": "Out of Memory in Spark",
+      "pipeline_name": "DataLakeProcessing",
+      "error_message": "java.lang.OutOfMemoryError: GC overhead limit exceeded. Container killed by YARN for exceeding memory limits. 16.0 GB of 16 GB physical memory used.",
+      "failing_activity": "SparkNotebookTransform",
+      "expected_debug_output": {
+        "error_category": "memory",
+        "confidence": "high",
+        "root_cause": "Spark executor ran out of memory during transformation",
+        "fix_steps": [
+          "Increase executor memory allocation",
+          "Add data partitioning to reduce per-executor load",
+          "Enable disk spill for large shuffles",
+          "Optimize transformations to reduce memory footprint"
+        ]
+      }
+    }
+  ]
+}

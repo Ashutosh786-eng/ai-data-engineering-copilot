@@ -1,0 +1,36 @@
+{
+  "scenario": "Query Performance Analysis",
+  "description": "Demo: SQL and PySpark queries with common anti-patterns for the performance analyzer to detect",
+  "queries": [
+    {
+      "name": "Inefficient Customer Report",
+      "language": "sql",
+      "code": "SELECT * FROM Orders o LEFT JOIN Customers c ON o.CustomerID = c.ID LEFT JOIN Products p ON o.ProductID = p.ID LEFT JOIN Categories cat ON p.CategoryID = cat.ID WHERE c.Name LIKE '%Smith%' AND o.OrderDate BETWEEN '2024-01-01' AND '2024-12-31' ORDER BY o.OrderDate DESC",
+      "expected_issues": [
+        "SELECT * instead of specific columns",
+        "Leading wildcard LIKE '%Smith%' prevents index usage",
+        "Multiple JOINs increase complexity"
+      ]
+    },
+    {
+      "name": "Row-by-row Processing",
+      "language": "sql",
+      "code": "DECLARE @id INT; DECLARE order_cursor CURSOR FOR SELECT OrderID FROM Orders WHERE Status = 'Pending'; OPEN order_cursor; FETCH NEXT FROM order_cursor INTO @id; WHILE @@FETCH_STATUS = 0 BEGIN UPDATE Orders SET Status = 'Processing' WHERE OrderID = @id; FETCH NEXT FROM order_cursor INTO @id; END; CLOSE order_cursor; DEALLOCATE order_cursor;",
+      "expected_issues": [
+        "CURSOR usage - row-by-row processing instead of set-based",
+        "Could be replaced with single UPDATE statement"
+      ]
+    },
+    {
+      "name": "PySpark Anti-patterns",
+      "language": "pyspark",
+      "code": "from pyspark.sql import SparkSession\nspark = SparkSession.builder.getOrCreate()\ndf = spark.read.parquet('/data/orders')\nresult = df.collect()\nfor row in result:\n    processed = row['amount'] * 1.1\n    spark.sql(f\"UPDATE orders SET amount = {processed} WHERE id = {row['id']}\")\npdf = df.toPandas()\nprint(pdf.head())",
+      "expected_issues": [
+        "collect() on large dataset brings all data to driver",
+        "toPandas() converts entire DataFrame to driver memory",
+        "Python loop instead of DataFrame operations",
+        "String interpolation in SQL (potential injection)"
+      ]
+    }
+  ]
+}

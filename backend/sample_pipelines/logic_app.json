@@ -1,0 +1,176 @@
+{
+  "name": "DataQualityAlertWorkflow",
+  "type": "Microsoft.Logic/workflows",
+  "properties": {
+    "state": "Enabled",
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "triggers": {
+        "RecurrenceTrigger": {
+          "type": "Recurrence",
+          "recurrence": {
+            "frequency": "Hour",
+            "interval": 1
+          }
+        }
+      },
+      "actions": {
+        "GetDataQualityMetrics": {
+          "type": "Http",
+          "inputs": {
+            "method": "GET",
+            "uri": "https://dataqualityapi.example.com/api/metrics",
+            "headers": {
+              "Authorization": "Bearer @{parameters('apiKey')}"
+            }
+          },
+          "runAfter": {}
+        },
+        "CheckThresholds": {
+          "type": "Condition",
+          "expression": {
+            "and": [
+              {
+                "greater": [
+                  "@body('GetDataQualityMetrics')?.errorRate",
+                  5
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "SendAlertEmail": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['office365']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/v2/Mail",
+                "body": {
+                  "To": "data-team@company.com",
+                  "Subject": "Data Quality Alert - Error Rate Exceeded",
+                  "Body": "Error rate: @{body('GetDataQualityMetrics')?.errorRate}%"
+                }
+              },
+              "runAfter": {}
+            }
+          },
+          "else": {
+            "actions": {
+              "LogSuccess": {
+                "type": "Compose",
+                "inputs": {
+                  "status": "OK",
+                  "timestamp": "@utcNow()",
+                  "metrics": "@body('GetDataQualityMetrics')"
+                },
+                "runAfter": {}
+              }
+            }
+          },
+          "runAfter": {
+            "GetDataQualityMetrics": ["Succeeded"]
+          }
+        },
+        "GetPipelineStatus": {
+          "type": "Http",
+          "inputs": {
+            "method": "GET",
+            "uri": "https://management.azure.com/subscriptions/@{parameters('subscriptionId')}/resourceGroups/@{parameters('resourceGroup')}/providers/Microsoft.DataFactory/factories/@{parameters('factoryName')}/pipelineruns?api-version=2018-06-01",
+            "authentication": {
+              "type": "ManagedServiceIdentity"
+            }
+          },
+          "runAfter": {
+            "GetDataQualityMetrics": ["Succeeded"]
+          }
+        },
+        "CheckFailedPipelines": {
+          "type": "Condition",
+          "expression": {
+            "greater": [
+              "@length(body('GetPipelineStatus')?.value)",
+              0
+            ]
+          },
+          "actions": {
+            "CreateIncident": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "https://servicenow.example.com/api/now/table/incident",
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "body": {
+                  "short_description": "Pipeline Failure Detected",
+                  "description": "Failed pipelines: @{body('GetPipelineStatus')?.value}",
+                  "urgency": 2,
+                  "impact": 2
+                }
+              },
+              "runAfter": {}
+            },
+            "SendTeamsNotification": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@parameters('teamsWebhookUrl')",
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "body": {
+                  "text": "Pipeline failure alert! Check ServiceNow for details."
+                }
+              },
+              "runAfter": {
+                "CreateIncident": ["Succeeded"]
+              }
+            }
+          },
+          "runAfter": {
+            "GetPipelineStatus": ["Succeeded"]
+          }
+        },
+        "StoreLogs": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "https://loganalytics.example.com/api/logs",
+            "body": {
+              "source": "DataQualityWorkflow",
+              "timestamp": "@utcNow()",
+              "qualityMetrics": "@body('GetDataQualityMetrics')",
+              "pipelineStatus": "@body('GetPipelineStatus')"
+            }
+          },
+          "runAfter": {
+            "CheckThresholds": ["Succeeded", "Failed"],
+            "CheckFailedPipelines": ["Succeeded", "Failed"]
+          }
+        }
+      },
+      "parameters": {
+        "apiKey": {
+          "type": "SecureString"
+        },
+        "subscriptionId": {
+          "type": "String"
+        },
+        "resourceGroup": {
+          "type": "String"
+        },
+        "factoryName": {
+          "type": "String"
+        },
+        "teamsWebhookUrl": {
+          "type": "String"
+        }
+      }
+    }
+  }
+}

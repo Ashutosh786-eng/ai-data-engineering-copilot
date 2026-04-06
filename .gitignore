@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+*.pyo
+.pytest_cache/
+htmlcov/
+.coverage
+.tox/
+
+# Database
+*.db
+*.sqlite3
+
+# Environment & Secrets
+.env
+.env.local
+.env.production
+.env.*.local
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# Node
+node_modules/
+frontend/build/
+frontend/.env
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+
+# Docker
+docker-compose.override.yml
+
+# Logs
+*.log
+logs/

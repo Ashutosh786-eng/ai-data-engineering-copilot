@@ -1,0 +1,247 @@
+{
+  "name": "CustomerDataIngestion",
+  "type": "Microsoft.DataFactory/factories/pipelines",
+  "properties": {
+    "description": "Pipeline to ingest customer data from multiple sources into data warehouse",
+    "activities": [
+      {
+        "name": "LookupLastWatermark",
+        "type": "Lookup",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30
+        },
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource",
+            "sqlReaderQuery": "SELECT MAX(ModifiedDate) as LastWatermark FROM watermark_table WHERE TableName = 'Customers'"
+          },
+          "dataset": {
+            "referenceName": "WatermarkDataset",
+            "type": "DatasetReference"
+          }
+        }
+      },
+      {
+        "name": "LookupCurrentWatermark",
+        "type": "Lookup",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "00:10:00",
+          "retry": 2
+        },
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource",
+            "sqlReaderQuery": "SELECT MAX(ModifiedDate) as CurrentWatermark FROM source_customers"
+          },
+          "dataset": {
+            "referenceName": "SourceCustomerDataset",
+            "type": "DatasetReference"
+          }
+        }
+      },
+      {
+        "name": "CopyCustomerData",
+        "type": "Copy",
+        "dependsOn": [
+          {
+            "activity": "LookupLastWatermark",
+            "dependencyConditions": ["Succeeded"]
+          },
+          {
+            "activity": "LookupCurrentWatermark",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "inputs": [
+          {
+            "referenceName": "SourceCustomerDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "outputs": [
+          {
+            "referenceName": "StagingCustomerDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource",
+            "sqlReaderQuery": "SELECT * FROM source_customers WHERE ModifiedDate > '@{activity('LookupLastWatermark').output.firstRow.LastWatermark}'"
+          },
+          "sink": {
+            "type": "AzureSqlSink",
+            "writeBehavior": "upsert",
+            "upsertSettings": {
+              "useTempDB": true,
+              "keys": ["CustomerID"]
+            }
+          },
+          "enableStaging": true
+        }
+      },
+      {
+        "name": "CopyOrderData",
+        "type": "Copy",
+        "dependsOn": [
+          {
+            "activity": "CopyCustomerData",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "inputs": [
+          {
+            "referenceName": "SourceOrderDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "outputs": [
+          {
+            "referenceName": "StagingOrderDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource"
+          },
+          "sink": {
+            "type": "AzureSqlSink"
+          }
+        }
+      },
+      {
+        "name": "CopyProductData",
+        "type": "Copy",
+        "dependsOn": [
+          {
+            "activity": "CopyCustomerData",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "inputs": [
+          {
+            "referenceName": "SourceProductDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "outputs": [
+          {
+            "referenceName": "StagingProductDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource"
+          },
+          "sink": {
+            "type": "AzureSqlSink"
+          }
+        }
+      },
+      {
+        "name": "TransformData",
+        "type": "DataFlow",
+        "dependsOn": [
+          {
+            "activity": "CopyOrderData",
+            "dependencyConditions": ["Succeeded"]
+          },
+          {
+            "activity": "CopyProductData",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "typeProperties": {
+          "dataflow": {
+            "referenceName": "CustomerOrderTransform",
+            "type": "DataFlowReference"
+          },
+          "compute": {
+            "coreCount": 8,
+            "computeType": "General"
+          }
+        }
+      },
+      {
+        "name": "LoadToWarehouse",
+        "type": "Copy",
+        "dependsOn": [
+          {
+            "activity": "TransformData",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "inputs": [
+          {
+            "referenceName": "TransformedDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "outputs": [
+          {
+            "referenceName": "WarehouseDataset",
+            "type": "DatasetReference"
+          }
+        ],
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource"
+          },
+          "sink": {
+            "type": "SqlDWSink",
+            "allowPolyBase": true,
+            "polyBaseSettings": {
+              "rejectType": "percentage",
+              "rejectValue": 10
+            }
+          }
+        }
+      },
+      {
+        "name": "UpdateWatermark",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [
+          {
+            "activity": "LoadToWarehouse",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "typeProperties": {
+          "storedProcedureName": "usp_UpdateWatermark",
+          "storedProcedureParameters": {
+            "LastModifiedDate": {
+              "value": "@{activity('LookupCurrentWatermark').output.firstRow.CurrentWatermark}",
+              "type": "DateTime"
+            },
+            "TableName": {
+              "value": "Customers",
+              "type": "String"
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "SourceSchema": {
+        "type": "string",
+        "defaultValue": "dbo"
+      },
+      "TargetSchema": {
+        "type": "string",
+        "defaultValue": "staging"
+      }
+    },
+    "variables": {
+      "ProcessingDate": {
+        "type": "String"
+      }
+    },
+    "annotations": ["production", "customer-data"]
+  }
+}

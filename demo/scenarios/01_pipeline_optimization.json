@@ -1,0 +1,102 @@
+{
+  "name": "CustomerDataIngestion_Unoptimized",
+  "description": "Demo: An unoptimized ADF pipeline with common anti-patterns for the analyzer to detect",
+  "properties": {
+    "activities": [
+      {
+        "name": "FullTableCopy_Orders",
+        "type": "Copy",
+        "dependsOn": [],
+        "inputs": [{ "referenceName": "SqlServerOrders" }],
+        "outputs": [{ "referenceName": "BlobOrders" }],
+        "typeProperties": {
+          "source": {
+            "type": "SqlSource",
+            "sqlReaderQuery": "SELECT * FROM dbo.Orders"
+          },
+          "sink": { "type": "BlobSink" }
+        }
+      },
+      {
+        "name": "FullTableCopy_Customers",
+        "type": "Copy",
+        "dependsOn": [
+          { "activity": "FullTableCopy_Orders", "dependencyConditions": ["Succeeded"] }
+        ],
+        "inputs": [{ "referenceName": "SqlServerCustomers" }],
+        "outputs": [{ "referenceName": "BlobCustomers" }],
+        "typeProperties": {
+          "source": {
+            "type": "SqlSource",
+            "sqlReaderQuery": "SELECT * FROM dbo.Customers"
+          },
+          "sink": { "type": "BlobSink" }
+        }
+      },
+      {
+        "name": "FullTableCopy_Products",
+        "type": "Copy",
+        "dependsOn": [
+          { "activity": "FullTableCopy_Customers", "dependencyConditions": ["Succeeded"] }
+        ],
+        "inputs": [{ "referenceName": "SqlServerProducts" }],
+        "outputs": [{ "referenceName": "BlobProducts" }],
+        "typeProperties": {
+          "source": {
+            "type": "SqlSource",
+            "sqlReaderQuery": "SELECT * FROM dbo.Products"
+          },
+          "sink": { "type": "BlobSink" }
+        }
+      },
+      {
+        "name": "TransformData",
+        "type": "DataFlow",
+        "dependsOn": [
+          { "activity": "FullTableCopy_Products", "dependencyConditions": ["Succeeded"] }
+        ],
+        "typeProperties": {
+          "dataflow": { "referenceName": "TransformCustomerOrders" },
+          "compute": {
+            "coreCount": 16,
+            "computeType": "General"
+          }
+        }
+      },
+      {
+        "name": "LoadToWarehouse",
+        "type": "Copy",
+        "dependsOn": [
+          { "activity": "TransformData", "dependencyConditions": ["Succeeded"] }
+        ],
+        "inputs": [{ "referenceName": "TransformedBlob" }],
+        "outputs": [{ "referenceName": "SynapseWarehouse" }],
+        "typeProperties": {
+          "source": { "type": "BlobSource" },
+          "sink": {
+            "type": "SqlDWSink",
+            "sqlWriterStoredProcedureName": "sp_LoadCustomerOrders"
+          }
+        }
+      }
+    ],
+    "parameters": {},
+    "variables": {}
+  },
+  "_demo_notes": {
+    "expected_issues": [
+      "Missing retry policies on all 5 activities",
+      "Full-table copies (SELECT *) without incremental loading",
+      "Unnecessary sequential dependencies (Orders -> Customers -> Products could be parallel)",
+      "No timeout policies configured",
+      "DataFlow with high core count (16) without TTL optimization"
+    ],
+    "expected_optimizations": [
+      "Add retry policies with exponential backoff",
+      "Use incremental loading with watermark columns",
+      "Parallelize independent copy activities",
+      "Add timeout policies to prevent runaway activities",
+      "Optimize DataFlow compute with TTL for cluster reuse"
+    ]
+  }
+}

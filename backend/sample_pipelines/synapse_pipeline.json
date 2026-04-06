@@ -1,0 +1,192 @@
+{
+  "name": "SalesAnalyticsPipeline",
+  "type": "Microsoft.Synapse/workspaces/pipelines",
+  "properties": {
+    "description": "Synapse pipeline for sales analytics ETL process",
+    "activities": [
+      {
+        "name": "ExtractSalesData",
+        "type": "Copy",
+        "dependsOn": [],
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource",
+            "sqlReaderQuery": "SELECT * FROM sales_transactions WHERE TransactionDate >= DATEADD(day, -7, GETDATE())"
+          },
+          "sink": {
+            "type": "ParquetSink",
+            "storeSettings": {
+              "type": "AzureBlobFSWriteSettings"
+            },
+            "formatSettings": {
+              "type": "ParquetWriteSettings"
+            }
+          }
+        },
+        "inputs": [
+          { "referenceName": "SalesSourceSQL", "type": "DatasetReference" }
+        ],
+        "outputs": [
+          { "referenceName": "SalesRawParquet", "type": "DatasetReference" }
+        ]
+      },
+      {
+        "name": "ExtractProductCatalog",
+        "type": "Copy",
+        "dependsOn": [],
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource"
+          },
+          "sink": {
+            "type": "ParquetSink"
+          }
+        },
+        "inputs": [
+          { "referenceName": "ProductCatalogSQL", "type": "DatasetReference" }
+        ],
+        "outputs": [
+          { "referenceName": "ProductRawParquet", "type": "DatasetReference" }
+        ]
+      },
+      {
+        "name": "ExtractCustomerSegments",
+        "type": "Copy",
+        "dependsOn": [],
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource"
+          },
+          "sink": {
+            "type": "ParquetSink"
+          }
+        },
+        "inputs": [
+          { "referenceName": "CustomerSegmentSQL", "type": "DatasetReference" }
+        ],
+        "outputs": [
+          { "referenceName": "CustomerRawParquet", "type": "DatasetReference" }
+        ]
+      },
+      {
+        "name": "ProcessSalesNotebook",
+        "type": "SynapseNotebook",
+        "dependsOn": [
+          {
+            "activity": "ExtractSalesData",
+            "dependencyConditions": ["Succeeded"]
+          },
+          {
+            "activity": "ExtractProductCatalog",
+            "dependencyConditions": ["Succeeded"]
+          },
+          {
+            "activity": "ExtractCustomerSegments",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "typeProperties": {
+          "notebook": {
+            "referenceName": "SalesTransformNotebook",
+            "type": "NotebookReference"
+          },
+          "parameters": {
+            "inputPath": {
+              "value": "abfss://raw@datalake.dfs.core.windows.net/sales/",
+              "type": "string"
+            },
+            "outputPath": {
+              "value": "abfss://processed@datalake.dfs.core.windows.net/sales/",
+              "type": "string"
+            }
+          },
+          "sparkPool": {
+            "referenceName": "SparkPoolMedium",
+            "type": "BigDataPoolReference"
+          }
+        },
+        "linkedServiceName": {
+          "referenceName": "SynapseWorkspace",
+          "type": "LinkedServiceReference"
+        }
+      },
+      {
+        "name": "LoadFactSales",
+        "type": "SqlPoolStoredProcedureActivity",
+        "dependsOn": [
+          {
+            "activity": "ProcessSalesNotebook",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "typeProperties": {
+          "storedProcedureName": "dbo.usp_LoadFactSales",
+          "storedProcedureParameters": {
+            "BatchDate": {
+              "value": "@pipeline().TriggerTime",
+              "type": "DateTime"
+            }
+          }
+        },
+        "linkedServiceName": {
+          "referenceName": "DedicatedSQLPool",
+          "type": "LinkedServiceReference"
+        }
+      },
+      {
+        "name": "LoadDimProduct",
+        "type": "SqlPoolStoredProcedureActivity",
+        "dependsOn": [
+          {
+            "activity": "ProcessSalesNotebook",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "typeProperties": {
+          "storedProcedureName": "dbo.usp_LoadDimProduct"
+        },
+        "linkedServiceName": {
+          "referenceName": "DedicatedSQLPool",
+          "type": "LinkedServiceReference"
+        }
+      },
+      {
+        "name": "RefreshPowerBI",
+        "type": "WebActivity",
+        "dependsOn": [
+          {
+            "activity": "LoadFactSales",
+            "dependencyConditions": ["Succeeded"]
+          },
+          {
+            "activity": "LoadDimProduct",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "typeProperties": {
+          "url": "https://api.powerbi.com/v1.0/myorg/datasets/{datasetId}/refreshes",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "authentication": {
+            "type": "MSI",
+            "resource": "https://analysis.windows.net/powerbi/api"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "LoadMode": {
+        "type": "string",
+        "defaultValue": "incremental"
+      }
+    },
+    "variables": {
+      "BatchId": {
+        "type": "String"
+      }
+    },
+    "annotations": ["analytics", "sales"]
+  }
+}
